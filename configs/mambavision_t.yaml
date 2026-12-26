@@ -1,0 +1,7 @@
+# Pretrained MambaVision-T (hybrid Mamba-Transformer). Needs NVIDIA GPU + requirements-mamba.txt.
+_base_: base.yaml
+model: {name: mambavision_t, drop_path: 0.0}
+train:
+  lr: 1.0e-4
+  batch_size: 32
+  output_dir: runs/mambavision_t

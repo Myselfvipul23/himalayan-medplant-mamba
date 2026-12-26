@@ -1,0 +1,27 @@
+seed: 42
+data:
+  species_file: configs/species.yaml
+  root: data                    # image paths in the manifest are relative to this
+  manifest: data/manifest.csv   # created by download_inat.py, `split` column added by make_splits.py
+  img_size: 224
+  num_workers: 4
+  drone_sim_p: 0.5              # probability of simulated altitude/blur/haze degradation in training
+  balanced_sampler: true
+model:
+  name: convnext_tiny
+  pretrained: true
+  drop_path: 0.1
+  kwargs: {}                    # extra kwargs passed to the model builder
+train:
+  epochs: 30
+  batch_size: 32
+  lr: 2.0e-4
+  head_lr_mult: 10.0
+  weight_decay: 0.05
+  warmup_epochs: 2
+  head_only_epochs: 1           # train only the new classifier head for the first N epochs
+  label_smoothing: 0.1
+  amp: auto                     # auto | bf16 | fp16 | none
+  grad_clip: 1.0
+  patience: 8                   # early stopping on val macro-F1
+  output_dir: runs/base

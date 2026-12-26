@@ -1,0 +1,4 @@
+_base_: base.yaml
+model: {name: resnet50, drop_path: 0.0}
+train: {output_dir: runs/resnet50, weight_decay: 0.01, batch_size: 8}
+data: {num_workers: 2}

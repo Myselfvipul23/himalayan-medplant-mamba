@@ -1,0 +1,16 @@
+# Pure-PyTorch bidirectional Mamba (Vim-style), trained from scratch. Runs anywhere, but is slow
+# (python-loop selective scan) and has no pretrained weights. Use for ablations and learning.
+_base_: base.yaml
+model:
+  name: vim_lite_tiny
+  pretrained: false
+  drop_path: 0.05
+  kwargs: {use_checkpoint: true}
+train:
+  epochs: 80
+  lr: 1.0e-3
+  head_lr_mult: 1.0
+  head_only_epochs: 0
+  batch_size: 32
+  patience: 15
+  output_dir: runs/vim_lite_tiny

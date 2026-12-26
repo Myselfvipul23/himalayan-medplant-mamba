@@ -1,0 +1,6 @@
+# Needed ONLY for the pretrained MambaVision backbones (NVIDIA GPU + CUDA toolkit required).
+# Install AFTER requirements.txt. Building the kernels can take 10-30 min.
+transformers
+einops
+causal-conv1d
+mamba-ssm

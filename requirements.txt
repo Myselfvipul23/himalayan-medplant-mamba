@@ -1,0 +1,16 @@
+torch>=2.1
+torchvision
+timm>=1.0
+numpy
+pandas
+pillow
+pyyaml
+scikit-learn
+matplotlib
+tqdm
+requests
+captum
+gradio
+pytest
+# Optional: stage-1 detector on real drone annotations
+# ultralytics

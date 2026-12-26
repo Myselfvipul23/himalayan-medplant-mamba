@@ -1,0 +1,70 @@
+species:
+- common: Vai-gander
+  id: 0
+  name: Acorus calamus (Vai-gander)
+- common: Aloe vera
+  id: 1
+  name: Aloe barbadensis (Aloe vera)
+- common: Chora
+  id: 2
+  name: Angelica glauca (Chora)
+- common: Kahzaban
+  id: 3
+  name: Arnebia benthamii (Kahzaban)
+- common: Belladona
+  id: 4
+  name: Atropa acuminata (Belladona)
+- common: Kaav Dachh
+  id: 5
+  name: Berberis lycium (Kaav Dachh)
+- common: Cardoon
+  id: 6
+  name: Cynara cardunculus (Cardoon)
+- common: Tilmohr
+  id: 7
+  name: Digitalis purpurea (Tilmohr)
+- common: Konch
+  id: 8
+  name: Echinacea purpurea (Konch)
+- common: Badiyan
+  id: 9
+  name: Foeniculum vulgare (Badiyan)
+- common: Dilqul
+  id: 10
+  name: Ginkgo biloba (Dilqul)
+- common: Poshkar
+  id: 11
+  name: Inula racemosa (Poshkar)
+- common: Mazarmund
+  id: 12
+  name: Iris kashmiriana (Mazarmund)
+- common: Beter
+  id: 13
+  name: Juniperus communis (Beter)
+- common: Drek
+  id: 14
+  name: Melia azedarach (Drek)
+- common: Pudne
+  id: 15
+  name: Mentha arvensis (Pudne)
+- common: Brari Ghas
+  id: 16
+  name: Nepeta cataria (Brari Ghas)
+- common: Kordha
+  id: 17
+  name: Picrorhiza kurroa (Kordha)
+- common: Pamb Haak
+  id: 18
+  name: Rheum australe (Pamb Haak)
+- common: Kouth
+  id: 19
+  name: Saussurea costus (Kouth)
+- common: Postul
+  id: 20
+  name: Taxus wallichiana (Postul)
+- common: Soi
+  id: 21
+  name: Urtica dioica (Soi)
+- common: Numposh
+  id: 22
+  name: Viola odorata (Numposh)

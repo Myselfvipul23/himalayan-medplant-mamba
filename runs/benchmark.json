@@ -1,0 +1,5 @@
+model,params_M,GFLOPs,latency_ms_bs1,throughput_img_s,peak_mem_MB
+resnet50,23.53,8.17,6.1,214.0,436.0
+convnext_tiny,27.83,8.91,7.2,52.8,540.0
+swin_tiny,27.53,8.98,13.1,159.7,596.0
+deit_small,21.67,9.2,7.1,261.5,221.0

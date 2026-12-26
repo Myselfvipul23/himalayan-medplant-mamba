@@ -1,0 +1,33 @@
+# Virtual environments
+.venv/
+.venv312/
+
+# Python cache
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Training data
+data/images/
+data/manifest.csv
+data/split_summary.csv
+data/manifest_grouped.csv
+data/*.bak*
+
+# Heavy checkpoints
+runs/**/*.pt
+runs/**/*.pth
+*.pt
+*.pth
+
+# Backups / duplicates
+*.bak
+*.bak2
+*.bak3
+*.bak*
+*- Copy.md
+runs/table9_test.csv

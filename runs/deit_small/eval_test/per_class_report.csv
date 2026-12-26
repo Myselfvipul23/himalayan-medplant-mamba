@@ -1,0 +1,27 @@
+,precision,recall,f1-score,support
+Acorus calamus (Vai-gander),1.0,1.0,1.0,22.0
+Aloe barbadensis (Aloe vera),1.0,1.0,1.0,20.0
+Angelica glauca (Chora),1.0,1.0,1.0,20.0
+Arnebia benthamii (Kahzaban),1.0,1.0,1.0,21.0
+Atropa acuminata (Belladona),1.0,1.0,1.0,17.0
+Berberis lycium (Kaav Dachh),1.0,1.0,1.0,26.0
+Cynara cardunculus (Cardoon),1.0,1.0,1.0,26.0
+Digitalis purpurea (Tilmohr),1.0,1.0,1.0,26.0
+Echinacea purpurea (Konch),1.0,1.0,1.0,19.0
+Foeniculum vulgare (Badiyan),1.0,1.0,1.0,22.0
+Ginkgo biloba (Dilqul),1.0,1.0,1.0,22.0
+Inula racemosa (Poshkar),1.0,1.0,1.0,14.0
+Iris kashmiriana (Mazarmund),1.0,1.0,1.0,22.0
+Juniperus communis (Beter),1.0,1.0,1.0,17.0
+Melia azedarach (Drek),1.0,1.0,1.0,17.0
+Mentha arvensis (Pudne),1.0,1.0,1.0,26.0
+Nepeta cataria (Brari Ghas),1.0,1.0,1.0,24.0
+Picrorhiza kurroa (Kordha),1.0,1.0,1.0,20.0
+Rheum australe (Pamb Haak),1.0,1.0,1.0,23.0
+Saussurea costus (Kouth),1.0,1.0,1.0,22.0
+Taxus wallichiana (Postul),1.0,1.0,1.0,23.0
+Urtica dioica (Soi),1.0,1.0,1.0,26.0
+Viola odorata (Numposh),1.0,1.0,1.0,22.0
+accuracy,1.0,1.0,1.0,1.0
+macro avg,1.0,1.0,1.0,497.0
+weighted avg,1.0,1.0,1.0,497.0
