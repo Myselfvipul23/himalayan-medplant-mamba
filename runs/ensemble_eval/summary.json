@@ -1,0 +1,10 @@
+{
+  "ensemble_top1": 1.0,
+  "n_test": 497,
+  "individual": {
+    "resnet50": 1.0,
+    "convnext_tiny": 1.0,
+    "swin_tiny": 1.0,
+    "deit_small": 1.0
+  }
+}
