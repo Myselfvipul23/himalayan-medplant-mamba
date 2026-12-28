@@ -1,4 +1,4 @@
-# Virtual environments
+﻿# Virtual environments
 .venv/
 .venv312/
 
@@ -11,18 +11,15 @@ __pycache__/
 # Secrets
 .env
 
-# Training data
-data/images/
-data/manifest.csv
-data/split_summary.csv
-data/manifest_grouped.csv
-data/*.bak*
+# Training data (optional - currently dataset is pushed via git)
+# data/images/
+# data/manifest.csv
 
-# Heavy checkpoints
-runs/**/*.pt
-runs/**/*.pth
-*.pt
-*.pth
+# Heavy checkpoints - LFS handles these now
+# runs/**/*.pt
+# runs/**/*.pth
+# *.pt
+# *.pth
 
 # Backups / duplicates
 *.bak
