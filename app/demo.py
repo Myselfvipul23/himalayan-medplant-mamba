@@ -1,9 +1,12 @@
-"""Clean Modern Single-Canvas Before/After XAI Scanner UI.
+"""Clean Modern Single-Canvas Before/After XAI Scanner UI (Updated).
 
 Run:
-  $env:MEDPLANT_CKPT = "runs/deit_small/best.pt"
-  python app/demo.py
+  python app\demo.py
+  python app\demo.py --ckpt runs\convnext_tiny\best.pt --port 7860
 """
+from __future__ import annotations
+
+import argparse
 import base64
 import html
 import io
@@ -15,6 +18,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+import torch
+import torch.nn.functional as F
 from PIL import Image, ImageDraw, ImageEnhance
 
 from medplant.inference import explain_pil, load_for_inference, predict_pil
@@ -22,11 +27,30 @@ from medplant.pipeline import TwoStagePipeline, draw_detections
 from medplant.utils import load_species_file
 from medplant.xai import CAM_METHODS
 
-# ── Load Model & Metadata ─────────────────────────────────────────────
-DEFAULT_CKPT = "runs/deit_small/best.pt"
-if not os.path.exists(DEFAULT_CKPT):
-    DEFAULT_CKPT = "runs/mambavision_t/best.pt"
-CKPT = os.environ.get("MEDPLANT_CKPT", DEFAULT_CKPT)
+try:
+    from medplant.data.transforms import build_transforms
+except Exception:
+    build_transforms = None
+
+# ── CLI Args & Model Selection ────────────────────────────────────────
+parser = argparse.ArgumentParser(add_help=False)
+parser.add_argument("--ckpt", default=None)
+parser.add_argument("--host", default="127.0.0.1")
+parser.add_argument("--port", type=int, default=int(os.environ.get("GRADIO_SERVER_PORT", "7860")))
+parser.add_argument("--share", action="store_true")
+ARGS, _ = parser.parse_known_args()
+
+CANDIDATE_CKPTS = [
+    ARGS.ckpt,
+    os.environ.get("MEDPLANT_CKPT"),
+    "runs/deit_small/best.pt",
+    "runs/convnext_tiny/best.pt",
+    "runs/swin_tiny/best.pt",
+    "runs/resnet50/best.pt",
+    "runs/vim_lite_tiny/best.pt",
+    "runs/mambavision_t/best.pt",
+]
+CKPT = next((p for p in CANDIDATE_CKPTS if p and os.path.exists(p)), "runs/deit_small/best.pt")
 
 model, class_names, cfg = load_for_inference(CKPT)
 SIZE = cfg["data"]["img_size"]
@@ -45,6 +69,65 @@ if img_root.exists():
         sample_paths.append(str(p))
 EXAMPLES = [[p] for p in sample_paths] if sample_paths else None
 
+# ── Lazy Ensemble Loader (4-Model) ────────────────────────────────────
+ENSEMBLE_CKPTS = {
+    "resnet50": "runs/resnet50/best.pt",
+    "convnext_tiny": "runs/convnext_tiny/best.pt",
+    "swin_tiny": "runs/swin_tiny/best.pt",
+    "deit_small": "runs/deit_small/best.pt",
+}
+_ENSEMBLE_MODELS = None
+
+
+def get_ensemble_models():
+    global _ENSEMBLE_MODELS
+    if _ENSEMBLE_MODELS is not None:
+        return _ENSEMBLE_MODELS
+    loaded = []
+    for name, path in ENSEMBLE_CKPTS.items():
+        if os.path.exists(path):
+            m, cn, _ = load_for_inference(path)
+            m.eval()
+            loaded.append((name, m))
+    _ENSEMBLE_MODELS = loaded if loaded else [("single", model)]
+    return _ENSEMBLE_MODELS
+
+
+def ensemble_predict_and_explain(img, method):
+    models_list = get_ensemble_models()
+    dev = next(models_list[0][1].parameters()).device
+
+    # 1. Averaged softmax across models
+    if build_transforms is not None:
+        tf = build_transforms(SIZE, train=False)
+        x = tf(img).unsqueeze(0).to(dev)
+        probs_list = []
+        with torch.no_grad():
+            for _, m in models_list:
+                probs_list.append(F.softmax(m(x), dim=1)[0].cpu().numpy())
+        avg_probs = np.mean(probs_list, axis=0)
+        top_idx = np.argsort(avg_probs)[::-1][:5]
+        preds = [(class_names[int(i)], float(avg_probs[i])) for i in top_idx]
+        cls = int(top_idx[0])
+    else:
+        preds = predict_pil(models_list[0][1], class_names, img, SIZE)
+        cls = class_names.index(preds[0][0])
+
+    # 2. Averaged CAM across models
+    cams, rgb = [], None
+    for _, m in models_list:
+        r, cam, _ = explain_pil(m, img, SIZE, method)
+        if rgb is None:
+            rgb = r
+        c = np.asarray(cam, dtype=np.float32)
+        if c.ndim == 3:
+            c = c.mean(0)
+        c = (c - c.min()) / (c.max() - c.min() + 1e-8)
+        cams.append(c)
+
+    avg_cam = np.mean(cams, axis=0)
+    return preds, rgb, avg_cam, cls
+
 
 # ── Helpers ───────────────────────────────────────────────────────────
 def _to_b64(img: Image.Image, fmt="JPEG", quality=90, max_side=640) -> str:
@@ -62,7 +145,6 @@ def _to_b64(img: Image.Image, fmt="JPEG", quality=90, max_side=640) -> str:
 
 
 def _prepare_pair(rgb: np.ndarray, cam: np.ndarray, method: str):
-    """Create aligned BEFORE (raw + subtle grid) and AFTER (detailed heatmap + contours)."""
     h, w = rgb.shape[:2]
     c = np.asarray(cam, dtype=np.float32)
     if c.ndim == 3:
@@ -116,15 +198,25 @@ def _prepare_pair(rgb: np.ndarray, cam: np.ndarray, method: str):
 
     try:
         cs = plt.contour(c_hi, levels=[0.45, 0.70])
-        for coll in cs.collections:
-            for path in coll.get_paths():
-                verts = path.vertices
-                if len(verts) > 2:
-                    poly = [(float(vx), float(vy)) for vx, vy in verts]
-                    da.line(poly + [poly[0]], fill=(255, 255, 255, 165), width=2)
+        if hasattr(cs, "allsegs") and cs.allsegs:
+            for segs in cs.allsegs:
+                for seg in segs:
+                    if len(seg) > 2:
+                        poly = [(float(vx), float(vy)) for vx, vy in seg]
+                        da.line(poly + [poly[0]], fill=(255, 255, 255, 165), width=2)
+        elif hasattr(cs, "collections"):
+            for coll in cs.collections:
+                for path in coll.get_paths():
+                    verts = path.vertices
+                    if len(verts) > 2:
+                        poly = [(float(vx), float(vy)) for vx, vy in verts]
+                        da.line(poly + [poly[0]], fill=(255, 255, 255, 165), width=2)
         plt.close()
     except Exception:
-        pass
+        try:
+            plt.close()
+        except Exception:
+            pass
 
     r = 22
     da.ellipse([(peak_x - r, peak_y - r), (peak_x + r, peak_y + r)], outline=(255, 255, 255, 240), width=2)
@@ -180,12 +272,17 @@ def render_idle() -> str:
 
 
 # ── Main Scan Callback ────────────────────────────────────────────────
-def scan_plant(img, method):
+def scan_plant(img, method, model_mode="single"):
     if img is None:
         return render_idle()
 
-    preds = predict_pil(model, class_names, img, SIZE)
-    rgb, cam, cls = explain_pil(model, img, SIZE, method)
+    if model_mode == "ensemble":
+        preds, rgb, cam, cls = ensemble_predict_and_explain(img, method)
+        engine_tag = f"{method.upper()} · ENSEMBLE"
+    else:
+        preds = predict_pil(model, class_names, img, SIZE)
+        rgb, cam, cls = explain_pil(model, img, SIZE, method)
+        engine_tag = f"{method.upper()} · SINGLE"
 
     rgb_np = np.asarray(rgb)
     cam_np = np.asarray(cam, dtype=np.float32)
@@ -197,12 +294,17 @@ def scan_plant(img, method):
 
     top_name, top_prob = preds[0]
     top = INFO.get(top_name, {"id": cls, "name": top_name, "common": top_name})
-    uses = top.get("uses") or "Ethnomedicinal herb of the Western Himalayas."
-    found = top.get("found") or "Himalayan region (Kashmir, Himachal Pradesh, Uttarakhand)."
-    family = top.get("family") or "—"
-    part_used = top.get("part_used") or "—"
-    compounds = top.get("compounds") or "—"
-    note = top.get("note") or "Field verification recommended before any use."
+    esc = lambda s: html.escape(str(s if s is not None else "—"))
+
+    uses = esc(top.get("uses") or "Ethnomedicinal herb of the Western Himalayas.")
+    found = esc(top.get("found") or "Himalayan region (Kashmir, Himachal Pradesh, Uttarakhand).")
+    family = esc(top.get("family") or "—")
+    part_used = esc(top.get("part_used") or "—")
+    compounds = esc(top.get("compounds") or "—")
+    note = esc(top.get("note") or "Field verification recommended before any use.")
+    common_name = esc(top.get("common", "—"))
+    top_display = esc(top.get("name", top_name))
+    top_id = esc(top.get("id", cls))
 
     cols = ["#38bdf8", "#818cf8", "#c084fc", "#f472b6", "#fbbf24"]
     bars_html = []
@@ -211,7 +313,7 @@ def scan_plant(img, method):
         col = cols[i % len(cols)]
         bars_html.append(f"""
         <div class="c-row">
-          <div class="c-top"><span>{i+1}. {n}</span><b style="color:{col};">{pct:.2f}%</b></div>
+          <div class="c-top"><span>{i+1}. {esc(n)}</span><b style="color:{col};">{pct:.2f}%</b></div>
           <div class="c-track"><div class="c-fill" style="width:{pct:.2f}%; background:linear-gradient(90deg,{col},#e2e8f0);"></div></div>
         </div>
         """)
@@ -259,6 +361,7 @@ def scan_plant(img, method):
     background: rgba(2,6,23,0.8); border: 1px solid rgba(148,163,184,0.22); color: #cbd5e1;
   }}
 
+  /* Unified Before/After Stage */
   .stage-wrap {{
     position: relative; width: 100%; max-width: 680px; margin: 0 auto 14px auto;
     border-radius: 18px; overflow: hidden;
@@ -294,9 +397,9 @@ def scan_plant(img, method):
     color: #f8fafc; font-weight: 700; font-size: 12px;
     z-index: 7; pointer-events: none;
   }}
-  .range-overlay {{
+  .overlay-range, .range-overlay {{
     position: absolute; inset: 0; width: 100%; height: 100%;
-    opacity: 0; cursor: ew-resize; z-index: 9;
+    opacity: 0; cursor: ew-resize; z-index: 9; margin: 0;
   }}
   .tag-left, .tag-right {{
     position: absolute; top: 12px; z-index: 8;
@@ -315,6 +418,7 @@ def scan_plant(img, method):
     border: 1px solid rgba(148,163,184,0.25); pointer-events: none;
   }}
 
+  /* Legend */
   .legend-box {{
     max-width: 680px; margin: 0 auto 18px auto;
     background: rgba(15,23,42,0.85);
@@ -325,6 +429,7 @@ def scan_plant(img, method):
   .legend-lbl {{ font-family: monospace; font-size: 10.5px; color: #94a3b8; white-space: nowrap; font-weight: 700; }}
   .legend-img {{ width: 100%; height: 24px; object-fit: fill; border-radius: 5px; }}
 
+  /* Species Header */
   .species-hero {{
     background: linear-gradient(145deg, rgba(15,23,42,0.95), rgba(30,41,59,0.85));
     border: 1px solid rgba(148,163,184,0.22);
@@ -339,6 +444,7 @@ def scan_plant(img, method):
   .species-meta {{ color: #94a3b8; font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; }}
   .species-meta b {{ color: #e2e8f0; }}
 
+  /* 2x2 Info Panels */
   .grid-2 {{ display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }}
   @media (max-width: 700px) {{ .grid-2 {{ grid-template-columns: 1fr; }} }}
   .panel {{
@@ -354,6 +460,7 @@ def scan_plant(img, method):
   .panel-warn {{ border-color: rgba(245,158,11,0.35); background: rgba(120,53,15,0.16); }}
   .panel-warn h3 {{ color: #fbbf24; }}
 
+  /* Confidence */
   .conf-box {{
     background: rgba(15,23,42,0.9);
     border: 1px solid rgba(148,163,184,0.18);
@@ -376,7 +483,7 @@ def scan_plant(img, method):
   <div class="bg-glow"></div>
 
   <div class="hud-bar">
-    <div class="hud-left"><span class="dot"></span> SCAN COMPLETE · {method.upper()} ENGINE</div>
+    <div class="hud-left"><span class="dot"></span> SCAN COMPLETE · {html.escape(engine_tag)} ENGINE</div>
     <div class="chips">
       <span class="chip">HOT AREA: {diag['hot_pct']:.1f}%</span>
       <span class="chip">ENERGY CONC: {diag['top20_energy']:.1f}%</span>
@@ -403,13 +510,13 @@ def scan_plant(img, method):
 
   <div class="species-hero">
     <div class="pred-tag">PREDICTED SPECIES · {top_prob*100:.2f}% CONFIDENCE</div>
-    <div class="species-name">{top['name']}</div>
+    <div class="species-name">{top_display}</div>
     <div class="species-meta">
-      <span>Local Name: <b>{top.get('common', '—')}</b></span>
+      <span>Local Name: <b>{common_name}</b></span>
       <span>·</span>
       <span>Family: <b>{family}</b></span>
       <span>·</span>
-      <span>Class ID: <b>#{top.get('id', cls)}</b></span>
+      <span>Class ID: <b>#{top_id}</b></span>
     </div>
   </div>
 
@@ -438,7 +545,7 @@ def scan_plant(img, method):
   </div>
 
   <div class="ethics">
-    <b>Responsible Use:</b> {NOTE}
+    <b>Responsible Use:</b> {html.escape(NOTE)}
   </div>
 
 <script>
@@ -491,6 +598,7 @@ def drone(img, tile, conf):
     return draw_detections(img, pipe.run(img))
 
 
+# ── Clean Outer Gradio CSS ────────────────────────────────────────────
 CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
 
@@ -548,6 +656,7 @@ HERO_HTML = """
 </div>
 """
 
+# ── Gradio UI ─────────────────────────────────────────────────────────
 with gr.Blocks(title="Himalayan Plant AI Scanner", theme=gr.themes.Base(), css=CSS) as app:
     gr.HTML(HERO_HTML)
 
@@ -560,6 +669,12 @@ with gr.Blocks(title="Himalayan Plant AI Scanner", theme=gr.themes.Base(), css=C
                     value="gradcam++",
                     label="XAI Engine",
                     scale=2,
+                )
+                model_mode = gr.Dropdown(
+                    ["single", "ensemble"],
+                    value="single",
+                    label="Model Mode",
+                    scale=1,
                 )
                 scan_btn = gr.Button("Scan", variant="primary", scale=1)
             if EXAMPLES:
@@ -578,10 +693,11 @@ with gr.Blocks(title="Himalayan Plant AI Scanner", theme=gr.themes.Base(), css=C
                     run_drone_btn = gr.Button("Run Tiled Detection", variant="primary")
             out_drone = gr.Image(label="Annotated Drone Output")
 
-    inp.change(scan_plant, inputs=[inp, method], outputs=scanner_html)
-    scan_btn.click(scan_plant, inputs=[inp, method], outputs=scanner_html)
-    method.change(scan_plant, inputs=[inp, method], outputs=scanner_html)
+    inp.change(scan_plant, inputs=[inp, method, model_mode], outputs=scanner_html)
+    scan_btn.click(scan_plant, inputs=[inp, method, model_mode], outputs=scanner_html)
+    method.change(scan_plant, inputs=[inp, method, model_mode], outputs=scanner_html)
+    model_mode.change(scan_plant, inputs=[inp, method, model_mode], outputs=scanner_html)
     run_drone_btn.click(drone, inputs=[frame, tile, conf], outputs=out_drone)
 
 if __name__ == "__main__":
-    app.launch()
+    app.launch(server_name=ARGS.host, server_port=ARGS.port, share=ARGS.share)
